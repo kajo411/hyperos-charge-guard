@@ -25,18 +25,30 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        setContent { ChargeGuardApp { enabled ->
-            val service = Intent(this, BatteryMonitorService::class.java)
-            if (enabled) {
-                if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
-            } else stopService(service)
-        } }
+        val preferences = getSharedPreferences("charge_guard", MODE_PRIVATE)
+        val savedLimit = preferences.getInt("threshold", 90).coerceIn(50, 100)
+        setContent {
+            ChargeGuardApp(
+                initialLimit = savedLimit,
+                onLimitChanged = { value -> preferences.edit().putInt("threshold", value).apply() },
+                onMonitoringChanged = { enabled ->
+                    val service = Intent(this, BatteryMonitorService::class.java)
+                    if (enabled) {
+                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
+                    } else stopService(service)
+                }
+            )
+        }
     }
 }
 
 @Composable
-private fun ChargeGuardApp(onMonitoringChanged: (Boolean) -> Unit) {
-    var limit by remember { mutableFloatStateOf(90f) }
+private fun ChargeGuardApp(
+    initialLimit: Int,
+    onLimitChanged: (Int) -> Unit,
+    onMonitoringChanged: (Boolean) -> Unit
+) {
+    var limit by remember { mutableFloatStateOf(initialLimit.toFloat()) }
     var monitoring by remember { mutableStateOf(false) }
     MaterialTheme(colorScheme = darkColorScheme(
         primary = androidx.compose.ui.graphics.Color(0xFF9BE7B0),
@@ -54,7 +66,15 @@ private fun ChargeGuardApp(onMonitoringChanged: (Boolean) -> Unit) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("CHARGE LIMIT", style = MaterialTheme.typography.labelMedium)
                         Text("${limit.toInt()}%", style = MaterialTheme.typography.displayLarge)
-                        Slider(value = limit, onValueChange = { limit = it }, valueRange = 50f..100f)
+                        Slider(
+                            value = limit,
+                            onValueChange = {
+                                limit = it
+                                onLimitChanged(it.toInt().coerceIn(50, 100))
+                            },
+                            valueRange = 50f..100f,
+                            steps = 49
+                        )
                         Text("Alert threshold", style = MaterialTheme.typography.bodySmall)
                     }
                 }
