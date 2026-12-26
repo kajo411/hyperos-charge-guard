@@ -31,8 +31,12 @@ object KernelChargeLimit {
         val applied = writeAndRead(threshold)
         if (applied != threshold) {
             // If the driver rounded/rejected the value, return to the prior setting.
-            writeAndRead(original)
-            return Result(false, "This firmware does not accept exactly $threshold%. Previous setting restored.")
+            val restored = writeAndRead(original)
+            return Result(
+                false,
+                if (restored == original) "This firmware does not accept exactly $threshold%. Previous setting restored and verified."
+                else "The requested limit was rejected and rollback could not be verified. Do not rely on hardware cutoff; check the phone's charging settings."
+            )
         }
 
         prefs.edit()
@@ -51,9 +55,12 @@ object KernelChargeLimit {
         val applied = writeAndRead(threshold)
         if (applied == threshold) return Result(true, "Hardware charge limit updated to $applied%.")
 
-        writeAndRead(original)
-        prefs.edit().remove(KEY_ORIGINAL).putBoolean(KEY_ENABLED, false).apply()
-        return Result(false, "The driver rejected $threshold%. Original kernel setting restored; hardware cutoff disabled.")
+        val restored = writeAndRead(original)
+        if (restored == original) {
+            prefs.edit().remove(KEY_ORIGINAL).putBoolean(KEY_ENABLED, false).apply()
+            return Result(false, "The driver rejected $threshold%. Original kernel setting restored and verified; hardware cutoff disabled.")
+        }
+        return Result(false, "The driver rejected $threshold%, and rollback could not be verified. Do not rely on hardware cutoff; check the phone's charging settings.")
     }
 
     fun disable(context: Context): Result {
