@@ -140,7 +140,7 @@ private fun ChargeGuardApp(
                                 onCheckedChange = { requested ->
                                     hardwareStatus = if (requested) "Requesting root and checking kernel support…" else "Restoring previous kernel setting…"
                                     onHardwareCutoffChanged(requested, limit.toInt()) { success, message ->
-                                        hardwareEnabled = success && requested
+                                        hardwareEnabled = if (requested) success else !success
                                         hardwareStatus = message
                                     }
                                 }
